@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { AlertTriangle, BellPlus, Clock, FileText, Pencil, Pill, Plus, Repeat, Stethoscope, Trash2 } from 'lucide-react'
+import { AlertTriangle, BellPlus, Clock, FileText, Pencil, Pill, Plus, Repeat, Share2, Stethoscope, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Medication, View } from '@/lib/types'
 import { uid, useStore } from '@/lib/store'
-import { buildMedicationIcs, downloadIcs, parseTimesFromSchedule } from '@/lib/ics'
+import { buildMedicationIcs, downloadIcs, parseTimesFromSchedule, shareIcs } from '@/lib/ics'
 import { ConfirmDialog, EmptyState, Field, PageHeader, inputClass } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -48,13 +48,19 @@ export function Medicamentos({ onNavigate }: { onNavigate: (v: View) => void }) 
     setRemindTimes(parsed.length > 0 ? parsed : [''])
   }
 
-  const downloadReminder = () => {
-    if (!remindFor) return
+  const validTimes = () => {
     const times = remindTimes.filter((t) => t)
     if (times.length === 0) {
       toast.error('Escriba al menos un horario para la alarma.')
-      return
+      return null
     }
+    return times
+  }
+
+  const downloadReminder = () => {
+    if (!remindFor) return
+    const times = validTimes()
+    if (!times) return
     downloadIcs(
       `recordatorio-${remindFor.name.toLowerCase().replace(/\s+/g, '-')}.ics`,
       buildMedicationIcs(remindFor, times),
@@ -64,6 +70,27 @@ export function Medicamentos({ onNavigate }: { onNavigate: (v: View) => void }) 
       { duration: 8000 },
     )
     setRemindFor(null)
+  }
+
+  const shareReminder = async () => {
+    if (!remindFor) return
+    const times = validTimes()
+    if (!times) return
+    const res = await shareIcs(
+      `recordatorio-${remindFor.name.toLowerCase().replace(/\s+/g, '-')}.ics`,
+      buildMedicationIcs(remindFor, times),
+      `Recordatorio de medicamento: ${remindFor.name}${remindFor.dose ? ` (${remindFor.dose})` : ''}, todos los días a las ${times.join(' y ')}. Le envío el archivo de calendario: al abrirlo y tocar «Agregar», la alarma diaria también sonará en su teléfono.`,
+    )
+    if (res === 'shared') {
+      toast.success('Elija a su familiar en la ventana para enviarle el recordatorio.')
+      setRemindFor(null)
+    } else {
+      toast.success(
+        'Archivo descargado. Envíelo a su familiar por WhatsApp o correo: al abrirlo, la alarma diaria también sonará en SU teléfono.',
+        { duration: 8000 },
+      )
+      setRemindFor(null)
+    }
   }
 
   const save = () => {
@@ -222,6 +249,13 @@ export function Medicamentos({ onNavigate }: { onNavigate: (v: View) => void }) 
           <div className="mt-5 flex flex-col gap-3">
             <Button onClick={downloadReminder} className="touch-target w-full text-xl font-bold">
               Descargar recordatorio
+            </Button>
+            <Button
+              onClick={shareReminder}
+              variant="outline"
+              className="touch-target w-full border-[#9BD3AE] text-xl font-bold text-[#1B6B3D] hover:bg-[#E2F4E8]"
+            >
+              <Share2 className="mr-2 h-6 w-6" aria-hidden /> Compartir con un familiar
             </Button>
             <Button onClick={() => setRemindFor(null)} variant="outline" className="touch-target w-full text-xl font-bold">
               Cancelar
