@@ -21,6 +21,11 @@ como sitio estático.
 - **Recordatorios visuales** (hoy / mañana / en N días) con anticipación
   configurable; avisos reales del navegador (con permiso, mientras la página
   esté abierta). Nada se presenta como enviado si no lo está.
+- **Alarmas reales en el teléfono o tablet**: cada cita y cada medicamento
+  generan un archivo de calendario (.ics) con alarmas incluidas. Al abrirlo en
+  Android o iPhone y tocar «Agregar», el calendario del dispositivo avisa aunque
+  la página esté cerrada (citas: 1 día y 1 hora antes; medicamentos: alarma
+  diaria en cada horario).
 - **Medicamentos**: lista organizativa (sin recomendaciones médicas).
 - **Familia**: botones de llamada (`tel:`) y WhatsApp (`wa.me`), y botón
   destacado **"NECESITO AYUDA"**.
