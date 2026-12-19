@@ -143,6 +143,31 @@ export function downloadIcs(filename: string, ics: string): void {
   URL.revokeObjectURL(url)
 }
 
+/**
+ * Comparte el archivo .ics con un familiar usando la función nativa de
+ * compartir del teléfono (WhatsApp, correo, SMS…). Si el navegador no puede
+ * compartir archivos, descarga el archivo para enviarlo manualmente.
+ * Devuelve cómo se entregó: 'shared' | 'downloaded'.
+ */
+export async function shareIcs(filename: string, ics: string, text: string): Promise<'shared' | 'downloaded'> {
+  try {
+    const file = new File([ics], filename, { type: 'text/calendar' })
+    const nav = navigator as Navigator & {
+      canShare?: (data: { files: File[] }) => boolean
+      share?: (data: { files?: File[]; title?: string; text?: string }) => Promise<void>
+    }
+    if (nav.canShare?.({ files: [file] }) && nav.share) {
+      await nav.share({ files: [file], title: 'Mis Citas Médicas', text })
+      return 'shared'
+    }
+  } catch (e) {
+    // El usuario cerró la ventana de compartir: no es un error, no hacer nada más.
+    if ((e as Error).name === 'AbortError') return 'shared'
+  }
+  downloadIcs(filename, ics)
+  return 'downloaded'
+}
+
 /** Extrae horarios de texto libre: "8:00 a. m. y 8:00 p. m." → ['08:00', '20:00'] */
 export function parseTimesFromSchedule(s: string): string[] {
   const rx = /(\d{1,2}):(\d{2})\s*(a\.?\s*m\.?|p\.?\s*m\.?)?/gi
