@@ -1,9 +1,9 @@
-import { CalendarDays, CalendarPlus, Clock, FileText, MapPin, Pencil, Phone, Stethoscope, Trash2, UserCheck, Car } from 'lucide-react'
+import { CalendarDays, CalendarPlus, Clock, FileText, MapPin, Pencil, Phone, Share2, Stethoscope, Trash2, UserCheck, Car } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Appointment, AppointmentStatus } from '@/lib/types'
 import { STATUS_META, StatusBadge } from '@/components/shared'
 import { formatMedium, formatTime, todayStr } from '@/lib/dates'
-import { buildAppointmentIcs, downloadIcs } from '@/lib/ics'
+import { buildAppointmentIcs, downloadIcs, shareIcs } from '@/lib/ics'
 import { Button } from '@/components/ui/button'
 
 interface Props {
@@ -82,19 +82,42 @@ export function AppointmentCard({ appointment: a, onEdit, onDelete, onStatus }: 
       {(onEdit || onDelete || onStatus) && (
         <div className="mt-5 flex flex-wrap gap-3">
           {activa && a.date >= todayStr() && (
-            <Button
-              onClick={() => {
-                downloadIcs(`cita-${a.date}-${a.specialty.toLowerCase().replace(/\s+/g, '-')}.ics`, buildAppointmentIcs(a))
-                toast.success(
-                  'Archivo de calendario descargado. Ábralo en su teléfono y toque «Agregar» para activar las alarmas.',
-                  { duration: 8000 },
-                )
-              }}
-              variant="secondary"
-              className="touch-target w-full text-lg font-bold"
-            >
-              <CalendarPlus className="mr-2 h-6 w-6" aria-hidden /> Añadir al calendario del teléfono (con alarmas)
-            </Button>
+            <div className="grid w-full gap-3 sm:grid-cols-2">
+              <Button
+                onClick={() => {
+                  downloadIcs(`cita-${a.date}-${a.specialty.toLowerCase().replace(/\s+/g, '-')}.ics`, buildAppointmentIcs(a))
+                  toast.success(
+                    'Archivo de calendario descargado. Ábralo en su teléfono y toque «Agregar» para activar las alarmas.',
+                    { duration: 8000 },
+                  )
+                }}
+                variant="secondary"
+                className="touch-target text-lg font-bold"
+              >
+                <CalendarPlus className="mr-2 h-6 w-6" aria-hidden /> Añadir a mi calendario
+              </Button>
+              <Button
+                onClick={async () => {
+                  const ics = buildAppointmentIcs(a)
+                  const res = await shareIcs(
+                    `cita-${a.date}.ics`,
+                    ics,
+                    `Cita de ${a.specialty} con ${a.doctor}: ${formatMedium(a.date)} a las ${formatTime(a.time)} en ${a.place}. Le envío el archivo de calendario: al abrirlo y tocar «Agregar», las alarmas le avisarán a usted también.`,
+                  )
+                  if (res === 'shared')
+                    toast.success('Elija a su familiar en la ventana para enviarle el archivo de calendario.')
+                  else
+                    toast.success(
+                      'Archivo descargado. Envíelo a su familiar por WhatsApp o correo: al abrirlo, la cita quedará en SU calendario con alarmas.',
+                      { duration: 8000 },
+                    )
+                }}
+                variant="outline"
+                className="touch-target border-[#9BD3AE] text-lg font-bold text-[#1B6B3D] hover:bg-[#E2F4E8]"
+              >
+                <Share2 className="mr-2 h-6 w-6" aria-hidden /> Avisar a un familiar
+              </Button>
+            </div>
           )}
           {onStatus && activa && a.status === 'pendiente' && (
             <Button onClick={() => onStatus(a, 'confirmada')} className="touch-target flex-1 text-lg font-bold">
