@@ -190,6 +190,52 @@ with sync_playwright() as p:
     check('vista día', page.get_by_text('Sin citas').count() + page.locator('article').count() >= 0)  # siempre cierto; solo navega
     page.screenshot(path='/tmp/qa-07-calendario.png', full_page=True)
 
+    # ---------- 12. Cita → archivo de calendario con alarmas ----------
+    page.goto(BASE)
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(500)
+    check('botón añadir a mi calendario (inicio)', page.get_by_role('button', name='Añadir a mi calendario').count() > 0)
+    tile_btn(page, 'MIS CITAS').click()
+    page.wait_for_timeout(400)
+    card = page.locator('article', has_text='Hospital Nacional Rosales').first
+    btn = card.get_by_role('button', name='Añadir al calendario del teléfono')
+    check('botón calendario en tarjeta de cita', btn.count() == 1)
+    with page.expect_download() as dl_info:
+        btn.click()
+    dl = dl_info.value
+    check('descarga es .ics', dl.suggested_filename.endswith('.ics'))
+    contenido = open(dl.path(), encoding='utf-8').read()
+    check('ICS es un calendario válido', 'BEGIN:VCALENDAR' in contenido and 'END:VCALENDAR' in contenido)
+    check('ICS contiene la cita correcta', 'María Elena Ruiz' in contenido and 'Cita médica' in contenido)
+    check('ICS trae 2 alarmas', contenido.count('BEGIN:VALARM') == 2)
+    check('ICS alarma 1 día antes', 'TRIGGER:-P1D' in contenido)
+    check('ICS alarma 1 hora antes', 'TRIGGER:-PT1H' in contenido)
+
+    # ---------- 13. Medicamento → alarma diaria ----------
+    page.goto(BASE)
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(500)
+    tile_btn(page, 'MIS MEDICAMENTOS').click()
+    page.wait_for_timeout(400)
+    card_met = page.locator('article', has_text='Metformina')
+    card_met.get_by_role('button', name='Alarma diaria en mi teléfono').click()
+    page.wait_for_timeout(300)
+    check('diálogo de alarma abierto', page.get_by_text('Alarma diaria para Metformina').count() > 0)
+    check('horarios detectados del texto (2)', page.locator('input[type="time"]').count() == 2)
+    page.get_by_role('button', name='Cancelar').click()
+    page.wait_for_timeout(300)
+    card_los = page.locator('article', has_text='Losartán')
+    card_los.get_by_role('button', name='Alarma diaria en mi teléfono').click()
+    page.wait_for_timeout(300)
+    check('horario prellenado 07:00', page.locator('input[type="time"]').first.input_value() == '07:00')
+    with page.expect_download() as dl_info:
+        page.get_by_role('button', name='Descargar recordatorio').click()
+    dl = dl_info.value
+    contenido = open(dl.path(), encoding='utf-8').read()
+    check('ICS medicamento descargado', 'BEGIN:VCALENDAR' in contenido and 'Losartán' in contenido)
+    check('ICS medicamento es diario', 'RRULE:FREQ=DAILY' in contenido)
+    check('ICS medicamento con alarma a la hora', 'TRIGGER:PT0M' in contenido and 'BEGIN:VALARM' in contenido)
+
     browser.close()
 
 print()
