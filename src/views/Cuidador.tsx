@@ -212,7 +212,9 @@ export function Cuidador({
               <p className="mb-2 text-lg font-bold">Avisos del navegador</p>
               <p className="mb-2 text-base text-muted-foreground">
                 Muestran un aviso real del navegador cuando hay cita hoy o mañana. Funcionan solo mientras esta página
-                esté abierta.
+                esté abierta. Para alarmas que suenen <strong>con la página cerrada</strong>, use «Añadir al calendario
+                del teléfono» en cada cita y «Alarma diaria» en cada medicamento: el calendario del dispositivo se
+                encarga de avisar.
               </p>
               {data.settings.notificationsEnabled ? (
                 <p className="rounded-xl bg-[#E2F4E8] p-3 text-lg font-bold text-[#1B6B3D]">✓ Avisos activados</p>
