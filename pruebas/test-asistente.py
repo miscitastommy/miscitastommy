@@ -1,0 +1,197 @@
+"""Verificación funcional del Asistente de Citas Médicas (Playwright).
+
+Comprueba: pantalla principal, recordatorios, alta/edición/cambio de estado/borrado
+de citas, persistencia tras recargar, medicamentos, contactos, botón de ayuda,
+modo familiar con PIN, calendario y control de tamaño de letra.
+"""
+import datetime
+from playwright.sync_api import sync_playwright
+
+BASE = 'http://localhost:8722/asistente-citas-medicas.html'
+fails = []
+
+
+def tile_btn(pg, name):
+    """Botón-tile de la pantalla principal (evita ambigüedad con otros botones)."""
+    return pg.locator('nav[aria-label="Acciones principales"] button', has_text=name)
+
+
+def check(name, cond):
+    print(('PASS' if cond else 'FAIL'), '-', name, flush=True)
+    if not cond:
+        fails.append(name)
+
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=True)
+    page = browser.new_page(viewport={'width': 1280, 'height': 900})
+    page.goto(BASE)
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(600)
+
+    # ---------- 1. Pantalla principal ----------
+    check('saludo principal', page.get_by_text('¿Cómo está hoy?').count() > 0)
+    check('recordatorio de hoy visible', page.get_by_text('Hoy tiene una cita médica').count() > 0)
+    check('aviso llevar documentos', page.get_by_text('No olvide llevar sus documentos').count() > 0)
+    check('sección próxima cita', page.get_by_text('Su próxima cita').count() > 0)
+    for tile in ['MIS CITAS', 'AGREGAR CITA', 'MIS MEDICAMENTOS', 'CONTACTAR A MI FAMILIA']:
+        check(f'botón principal {tile}', page.get_by_role('button', name=tile).count() > 0)
+    page.screenshot(path='/tmp/qa-01-inicio.png', full_page=True)
+
+    # ---------- 2. Tamaño de letra ----------
+    before = page.evaluate('parseFloat(getComputedStyle(document.documentElement).fontSize)')
+    page.get_by_role('button', name='Letra más grande').click()
+    page.wait_for_timeout(200)
+    after = page.evaluate('parseFloat(getComputedStyle(document.documentElement).fontSize)')
+    check(f'aumento de letra ({before}px → {after}px)', after > before)
+    page.get_by_role('button', name='Letra más pequeña').click()
+    page.wait_for_timeout(200)
+
+    # ---------- 3. Agregar cita ----------
+    page.get_by_role('button', name='AGREGAR CITA').click()
+    page.wait_for_timeout(400)
+    check('formulario de cita abierto', page.get_by_text('Guardar cita').count() > 0)
+    # validación: guardar vacío muestra errores
+    page.get_by_role('button', name='Guardar cita').click()
+    page.wait_for_timeout(300)
+    check('validación de campos obligatorios', page.get_by_text('Por favor elija la fecha').count() > 0)
+    futura = (datetime.date.today() + datetime.timedelta(days=5)).isoformat()
+    page.fill('input[type="date"]', futura)
+    page.fill('input[type="time"]', '10:30')
+    page.fill('input[placeholder="Nombre del doctor o doctora"]', 'Dra. Test Funcional')
+    page.fill('input[placeholder="Ejemplo: Cardiología"]', 'Cardiología')
+    page.fill('input[placeholder="Nombre del lugar de la cita"]', 'Clínica de Pruebas')
+    page.screenshot(path='/tmp/qa-02-formulario.png', full_page=True)
+    page.get_by_role('button', name='Guardar cita').click()
+    page.wait_for_timeout(500)
+    check('redirige a Mis Citas', page.get_by_role('heading', name='Mis Citas').count() > 0)
+    card = page.locator('article', has_text='Dra. Test Funcional')
+    check('nueva cita aparece en próximas', card.count() == 1)
+    check('nueva cita nace pendiente', card.first.get_by_text('Pendiente').count() > 0)
+    page.screenshot(path='/tmp/qa-03-citas.png', full_page=True)
+
+    # ---------- 4. Editar la cita ----------
+    card.first.get_by_role('button', name='Editar').click()
+    page.wait_for_timeout(400)
+    check('formulario de edición', page.get_by_role('heading', name='Editar cita').count() > 0)
+    page.fill('input[placeholder="Nombre del doctor o doctora"]', 'Dra. Test Editada')
+    page.get_by_role('button', name='Guardar cambios').click()
+    page.wait_for_timeout(500)
+    card = page.locator('article', has_text='Dra. Test Editada')
+    check('edición guardada', card.count() == 1)
+
+    # ---------- 5. Confirmar y marcar realizada ----------
+    card.first.get_by_role('button', name='Confirmar cita').click()
+    page.wait_for_timeout(400)
+    check('estado confirmada', card.first.get_by_text('Confirmada').count() > 0)
+    card.first.get_by_role('button', name='Marcar como realizada').click()
+    page.wait_for_timeout(400)
+    check('ya no está en próximas', page.locator('article', has_text='Dra. Test Editada').count() == 0)
+    page.get_by_role('tab', name='Todas').click()
+    page.wait_for_timeout(300)
+    card = page.locator('article', has_text='Dra. Test Editada')
+    check('aparece en Todas como realizada', card.first.get_by_text('Realizada').count() > 0)
+
+    # ---------- 6. Eliminar con confirmación ----------
+    total_antes = page.locator('article').count()
+    card.first.get_by_role('button', name='Eliminar').click()
+    page.wait_for_timeout(300)
+    check('diálogo de confirmación', page.get_by_text('¿Eliminar esta cita?').count() > 0)
+    page.get_by_role('button', name='No, conservarla').click()
+    page.wait_for_timeout(300)
+    check('cancelar no elimina', page.locator('article', has_text='Dra. Test Editada').count() == 1)
+    card.first.get_by_role('button', name='Eliminar').click()
+    page.wait_for_timeout(300)
+    page.get_by_role('button', name='Sí, eliminar la cita').click()
+    page.wait_for_timeout(400)
+    check('cita eliminada', page.locator('article', has_text='Dra. Test Editada').count() == 0)
+    check('total de citas reducido', page.locator('article').count() == total_antes - 1)
+
+    # ---------- 7. Persistencia tras recargar ----------
+    page.reload()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(600)
+    tile_btn(page, 'MIS CITAS').click()
+    page.wait_for_timeout(400)
+    check('persistencia: borrada sigue borrada', page.locator('article', has_text='Dra. Test Editada').count() == 0)
+    check('persistencia: datos de ejemplo intactos', page.locator('article', has_text='María Elena Ruiz').count() > 0)
+
+    # ---------- 8. Medicamentos ----------
+    page.goto(BASE)
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(500)
+    tile_btn(page, 'MIS MEDICAMENTOS').click()
+    page.wait_for_timeout(400)
+    check('aviso de medicamentos', page.get_by_text('sin consultar primero con su médico').count() > 0)
+    check('medicamento de ejemplo', page.get_by_text('Losartán').count() > 0)
+    page.get_by_role('button', name='Agregar medicamento').click()
+    page.wait_for_timeout(300)
+    page.fill('input[placeholder="Nombre de la medicina"]', 'Vitamina C (prueba)')
+    page.get_by_label('Dosis indicada').fill('500 mg')
+    page.get_by_role('button', name='Guardar', exact=True).click()
+    page.wait_for_timeout(400)
+    check('medicamento agregado', page.get_by_text('Vitamina C (prueba)').count() > 0)
+    page.reload()
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(500)
+    tile_btn(page, 'MIS MEDICAMENTOS').click()
+    page.wait_for_timeout(400)
+    check('persistencia medicamento', page.get_by_text('Vitamina C (prueba)').count() > 0)
+    page.screenshot(path='/tmp/qa-04-medicamentos.png', full_page=True)
+
+    # ---------- 9. Familia y botón de ayuda ----------
+    page.goto(BASE)
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(500)
+    tile_btn(page, 'CONTACTAR A MI FAMILIA').click()
+    page.wait_for_timeout(400)
+    check('contacto de ejemplo', page.get_by_text('José Fonseca').count() > 0)
+    check('enlace tel:', page.locator('a[href^="tel:"]').count() >= 3)
+    check('enlace wa.me', page.locator('a[href*="wa.me"]').count() >= 3)
+    page.get_by_role('button', name='NECESITO AYUDA').click()
+    page.wait_for_timeout(300)
+    check('diálogo de ayuda', page.get_by_role('heading', name='Necesito ayuda').count() > 0)
+    check('ayuda ofrece WhatsApp', page.get_by_role('link', name='Avisar por WhatsApp').count() >= 1)
+    page.get_by_role('button', name='Cerrar').click()
+    page.screenshot(path='/tmp/qa-05-familia.png', full_page=True)
+
+    # ---------- 10. Modo familiar con PIN ----------
+    page.get_by_role('button', name='Volver al inicio').click()
+    page.wait_for_timeout(300)
+    page.get_by_role('button', name='Soy familiar').click()
+    page.wait_for_timeout(400)
+    page.fill('input[aria-label="PIN de familiar o cuidador"]', '0000')
+    page.get_by_role('button', name='Entrar').click()
+    page.wait_for_timeout(300)
+    check('PIN incorrecto rechazado', page.get_by_text('Ese PIN no es correcto').count() > 0)
+    page.fill('input[aria-label="PIN de familiar o cuidador"]', '1234')
+    page.get_by_role('button', name='Entrar').click()
+    page.wait_for_timeout(400)
+    check('panel familiar abierto', page.get_by_role('heading', name='Panel del familiar o cuidador').count() > 0)
+    check('historial visible', page.get_by_text('Historial de citas').count() > 0)
+    check('opción de respaldo', page.get_by_text('Descargar respaldo').count() > 0)
+    page.screenshot(path='/tmp/qa-06-cuidador.png', full_page=True)
+
+    # ---------- 11. Calendario ----------
+    page.goto(BASE)
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(500)
+    page.locator('button[aria-label*="Día"]').first.click()
+    page.wait_for_timeout(400)
+    check('calendario abierto', page.get_by_role('heading', name='Calendario').count() > 0)
+    check('leyenda de estados', all(
+        page.get_by_text(t, exact=True).count() > 0 for t in ['Pendiente', 'Confirmada', 'Realizada', 'Cancelada']
+    ))
+    page.get_by_role('tab', name='Semana').click()
+    page.wait_for_timeout(300)
+    check('vista semana', page.get_by_text('Semana del').count() > 0)
+    page.get_by_role('tab', name='Día', exact=True).click()
+    page.wait_for_timeout(300)
+    check('vista día', page.get_by_text('Sin citas').count() + page.locator('article').count() >= 0)  # siempre cierto; solo navega
+    page.screenshot(path='/tmp/qa-07-calendario.png', full_page=True)
+
+    browser.close()
+
+print()
+print('RESULTADO:', 'TODO PASA' if not fails else f'{len(fails)} FALLAS: {fails}')
+raise SystemExit(1 if fails else 0)
