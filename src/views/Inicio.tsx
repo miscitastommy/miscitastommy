@@ -7,12 +7,13 @@ import {
   Clock,
   HeartHandshake,
   Pill,
+  Share2,
   Sun,
 } from 'lucide-react'
 import type { Appointment, View } from '@/lib/types'
 import { toast } from 'sonner'
 import { computeReminders, nextAppointment, upcomingAppointments, useStore } from '@/lib/store'
-import { buildAppointmentIcs, downloadIcs } from '@/lib/ics'
+import { buildAppointmentIcs, downloadIcs, shareIcs } from '@/lib/ics'
 import { formatClock, formatLong, formatMedium, formatMonthYear, formatTime, todayStr, parseDate } from '@/lib/dates'
 import { MonthGrid } from '@/components/MonthGrid'
 import { StatusBadge } from '@/components/shared'
@@ -154,7 +155,7 @@ export function Inicio({
             <div className="mt-3">
               <StatusBadge status={next.status} />
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <Button
                 onClick={() => {
                   downloadIcs(`cita-${next.date}.ics`, buildAppointmentIcs(next))
@@ -167,6 +168,26 @@ export function Inicio({
                 className="touch-target text-lg font-bold"
               >
                 <CalendarPlus className="mr-2 h-6 w-6" aria-hidden /> Añadir a mi calendario
+              </Button>
+              <Button
+                onClick={async () => {
+                  const res = await shareIcs(
+                    `cita-${next.date}.ics`,
+                    buildAppointmentIcs(next),
+                    `Cita de ${next.specialty} con ${next.doctor}: ${formatMedium(next.date)} a las ${formatTime(next.time)} en ${next.place}. Le envío el archivo de calendario: al abrirlo y tocar «Agregar», las alarmas le avisarán a usted también.`,
+                  )
+                  if (res === 'shared')
+                    toast.success('Elija a su familiar en la ventana para enviarle el archivo de calendario.')
+                  else
+                    toast.success(
+                      'Archivo descargado. Envíelo a su familiar por WhatsApp o correo: al abrirlo, la cita quedará en SU calendario con alarmas.',
+                      { duration: 8000 },
+                    )
+                }}
+                variant="outline"
+                className="touch-target border-[#9BD3AE] text-lg font-bold text-[#1B6B3D] hover:bg-[#E2F4E8]"
+              >
+                <Share2 className="mr-2 h-6 w-6" aria-hidden /> Avisar a un familiar
               </Button>
               <Button onClick={() => onNavigate('citas')} variant="outline" className="touch-target text-lg font-bold">
                 Ver todas mis citas <ChevronRight className="ml-1 h-6 w-6" aria-hidden />
