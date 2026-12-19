@@ -25,6 +25,8 @@ def check(name, cond):
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     page = browser.new_page(viewport={'width': 1280, 'height': 900})
+    # Fuerza la ruta de descarga (fallback) para las pruebas deterministas
+    page.add_init_script('navigator.canShare = undefined; navigator.share = undefined;')
     page.goto(BASE)
     page.wait_for_load_state('networkidle')
     page.wait_for_timeout(600)
@@ -198,7 +200,7 @@ with sync_playwright() as p:
     tile_btn(page, 'MIS CITAS').click()
     page.wait_for_timeout(400)
     card = page.locator('article', has_text='Hospital Nacional Rosales').first
-    btn = card.get_by_role('button', name='Añadir al calendario del teléfono')
+    btn = card.get_by_role('button', name='Añadir a mi calendario')
     check('botón calendario en tarjeta de cita', btn.count() == 1)
     with page.expect_download() as dl_info:
         btn.click()
@@ -235,6 +237,60 @@ with sync_playwright() as p:
     check('ICS medicamento descargado', 'BEGIN:VCALENDAR' in contenido and 'Losartán' in contenido)
     check('ICS medicamento es diario', 'RRULE:FREQ=DAILY' in contenido)
     check('ICS medicamento con alarma a la hora', 'TRIGGER:PT0M' in contenido and 'BEGIN:VALARM' in contenido)
+
+    # ---------- 14. Avisar a un familiar ----------
+    page.goto(BASE)
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(500)
+    check('botón avisar a un familiar (inicio)', page.get_by_role('button', name='Avisar a un familiar').count() > 0)
+    tile_btn(page, 'MIS CITAS').click()
+    page.wait_for_timeout(400)
+    card = page.locator('article', has_text='Hospital Nacional Rosales').first
+    btn = card.get_by_role('button', name='Avisar a un familiar')
+    check('botón avisar a un familiar (cita)', btn.count() == 1)
+    with page.expect_download() as dl_info:
+        btn.click()
+    dl = dl_info.value
+    contenido = open(dl.path(), encoding='utf-8').read()
+    check('fallback compartir descarga ICS con alarmas', 'BEGIN:VALARM' in contenido)
+
+    # Ruta nativa: navigator.share recibe el archivo (API simulada como en móvil)
+    page2 = browser.new_page()
+    page2.add_init_script(
+        'window.__shared = null;'
+        'navigator.canShare = () => true;'
+        'navigator.share = (data) => { window.__shared = { title: data.title, text: data.text, '
+        'nfiles: (data.files || []).length, fname: data.files && data.files[0] ? data.files[0].name : \'\' }; '
+        'return Promise.resolve(); };'
+    )
+    page2.goto(BASE)
+    page2.wait_for_load_state('networkidle')
+    page2.wait_for_timeout(500)
+    page2.locator('nav[aria-label="Acciones principales"] button', has_text='MIS CITAS').click()
+    page2.wait_for_timeout(400)
+    page2.locator('article', has_text='Hospital Nacional Rosales').first.get_by_role(
+        'button', name='Avisar a un familiar'
+    ).click()
+    page2.wait_for_timeout(400)
+    shared = page2.evaluate('window.__shared')
+    check('navigator.share llamado con 1 archivo', bool(shared) and shared['nfiles'] == 1)
+    check('archivo compartido es .ics', bool(shared) and shared['fname'].endswith('.ics'))
+    check('mensaje explica las alarmas al familiar', bool(shared) and 'alarmas le avisarán' in shared['text'])
+    page2.close()
+
+    # Medicamento: compartir recordatorio con familiar (fallback de descarga)
+    page.goto(BASE)
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(500)
+    tile_btn(page, 'MIS MEDICAMENTOS').click()
+    page.wait_for_timeout(400)
+    page.locator('article', has_text='Losartán').get_by_role('button', name='Alarma diaria en mi teléfono').click()
+    page.wait_for_timeout(300)
+    with page.expect_download() as dl_info:
+        page.get_by_role('button', name='Compartir con un familiar').click()
+    dl = dl_info.value
+    contenido = open(dl.path(), encoding='utf-8').read()
+    check('fallback compartir medicamento descarga ICS diario', 'RRULE:FREQ=DAILY' in contenido)
 
     browser.close()
 
