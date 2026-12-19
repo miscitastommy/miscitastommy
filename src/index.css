@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Paleta tranquila: azul claro, verde suave, blanco y azul oscuro */
+    --background: 204 45% 97%;
+    --foreground: 210 58% 20%;
+    --card: 0 0% 100%;
+    --card-foreground: 210 58% 20%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 210 58% 20%;
+    --primary: 203 69% 32%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 145 32% 92%;
+    --secondary-foreground: 150 45% 22%;
+    --muted: 205 30% 93%;
+    --muted-foreground: 209 25% 38%;
+    --accent: 145 32% 92%;
+    --accent-foreground: 150 45% 22%;
+    --destructive: 0 62% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 205 25% 84%;
+    --input: 205 25% 78%;
+    --ring: 203 69% 32%;
+    --radius: 0.9rem;
+  }
+}
+
+@layer base {
+  html {
+    font-size: 20px; /* base grande para adultos mayores (20–24 px) */
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Enfoque visible y grueso para navegación con teclado */
+  *:focus-visible {
+    outline: 4px solid hsl(var(--ring));
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* Respeta a quien prefiere menos movimiento */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Botón táctil mínimo 60x60 px (accesibilidad) */
+  .touch-target {
+    min-height: 60px;
+    min-width: 60px;
+  }
+}
