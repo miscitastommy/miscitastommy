@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { AlertTriangle, Clock, FileText, Pencil, Pill, Plus, Repeat, Stethoscope, Trash2 } from 'lucide-react'
+import { AlertTriangle, BellPlus, Clock, FileText, Pencil, Pill, Plus, Repeat, Stethoscope, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Medication, View } from '@/lib/types'
 import { uid, useStore } from '@/lib/store'
+import { buildMedicationIcs, downloadIcs, parseTimesFromSchedule } from '@/lib/ics'
 import { ConfirmDialog, EmptyState, Field, PageHeader, inputClass } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -23,6 +24,8 @@ export function Medicamentos({ onNavigate }: { onNavigate: (v: View) => void }) 
   const [form, setForm] = useState(EMPTY)
   const [nameError, setNameError] = useState('')
   const [toDelete, setToDelete] = useState<Medication | null>(null)
+  const [remindFor, setRemindFor] = useState<Medication | null>(null)
+  const [remindTimes, setRemindTimes] = useState<string[]>([])
 
   const openNew = () => {
     setEditing(null)
@@ -37,6 +40,30 @@ export function Medicamentos({ onNavigate }: { onNavigate: (v: View) => void }) 
     setForm(rest)
     setNameError('')
     setFormOpen(true)
+  }
+
+  const openReminder = (m: Medication) => {
+    const parsed = parseTimesFromSchedule(m.schedule)
+    setRemindFor(m)
+    setRemindTimes(parsed.length > 0 ? parsed : [''])
+  }
+
+  const downloadReminder = () => {
+    if (!remindFor) return
+    const times = remindTimes.filter((t) => t)
+    if (times.length === 0) {
+      toast.error('Escriba al menos un horario para la alarma.')
+      return
+    }
+    downloadIcs(
+      `recordatorio-${remindFor.name.toLowerCase().replace(/\s+/g, '-')}.ics`,
+      buildMedicationIcs(remindFor, times),
+    )
+    toast.success(
+      'Archivo de calendario descargado. Ábralo en su teléfono y toque «Agregar» para activar la alarma diaria.',
+      { duration: 8000 },
+    )
+    setRemindFor(null)
   }
 
   const save = () => {
@@ -124,22 +151,84 @@ export function Medicamentos({ onNavigate }: { onNavigate: (v: View) => void }) 
                   </p>
                 )}
               </div>
-              <div className="mt-4 flex gap-3">
-                <Button onClick={() => openEdit(m)} variant="outline" className="touch-target flex-1 text-lg font-bold">
-                  <Pencil className="mr-2 h-5 w-5" aria-hidden /> Editar
+              <div className="mt-4 space-y-3">
+                <Button
+                  onClick={() => openReminder(m)}
+                  variant="secondary"
+                  className="touch-target w-full text-lg font-bold"
+                >
+                  <BellPlus className="mr-2 h-6 w-6" aria-hidden /> Alarma diaria en mi teléfono
                 </Button>
+                <div className="flex gap-3">
+                  <Button onClick={() => openEdit(m)} variant="outline" className="touch-target flex-1 text-lg font-bold">
+                    <Pencil className="mr-2 h-5 w-5" aria-hidden /> Editar
+                  </Button>
                 <Button
                   onClick={() => setToDelete(m)}
                   variant="outline"
                   className="touch-target flex-1 border-[#EBA9A9] text-lg font-bold text-[#9C2B2B] hover:bg-[#FBE6E6]"
                 >
                   <Trash2 className="mr-2 h-5 w-5" aria-hidden /> Eliminar
-                </Button>
+                  </Button>
+                </div>
               </div>
             </article>
           ))}
         </div>
       )}
+
+      {/* Diálogo de alarma diaria en el teléfono */}
+      <Dialog open={!!remindFor} onOpenChange={(o) => !o && setRemindFor(null)}>
+        <DialogContent className="max-w-xl rounded-2xl p-6 sm:p-8">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-3 text-2xl font-bold">
+              <BellPlus className="h-8 w-8 text-primary" aria-hidden /> Alarma diaria para {remindFor?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-lg leading-relaxed text-muted-foreground">
+            Se descargará un archivo de calendario. <strong>Ábralo en su teléfono y toque «Agregar»</strong>: la alarma
+            sonará <strong>todos los días</strong> a la hora indicada, aunque esta página esté cerrada.
+          </p>
+          <div className="mt-4 space-y-4">
+            <p className="text-lg font-bold">¿A qué hora debe sonar la alarma?</p>
+            {remindTimes.map((t, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <input
+                  type="time"
+                  value={t}
+                  aria-label={`Horario ${i + 1}`}
+                  onChange={(e) =>
+                    setRemindTimes((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))
+                  }
+                  className={`${inputClass} flex-1`}
+                />
+                {remindTimes.length > 1 && (
+                  <button
+                    onClick={() => setRemindTimes((prev) => prev.filter((_, j) => j !== i))}
+                    aria-label={`Quitar horario ${i + 1}`}
+                    className="touch-target rounded-xl border-2 border-[#EBA9A9] p-3 text-[#9C2B2B] hover:bg-[#FBE6E6]"
+                  >
+                    <Trash2 className="h-6 w-6" aria-hidden />
+                  </button>
+                )}
+              </div>
+            ))}
+            {remindTimes.length < 3 && (
+              <Button variant="outline" onClick={() => setRemindTimes((prev) => [...prev, ''])} className="touch-target w-full text-lg font-bold">
+                <Plus className="mr-2 h-5 w-5" aria-hidden /> Agregar otro horario
+              </Button>
+            )}
+          </div>
+          <div className="mt-5 flex flex-col gap-3">
+            <Button onClick={downloadReminder} className="touch-target w-full text-xl font-bold">
+              Descargar recordatorio
+            </Button>
+            <Button onClick={() => setRemindFor(null)} variant="outline" className="touch-target w-full text-xl font-bold">
+              Cancelar
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Formulario */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
