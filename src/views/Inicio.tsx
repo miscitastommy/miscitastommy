@@ -10,7 +10,9 @@ import {
   Sun,
 } from 'lucide-react'
 import type { Appointment, View } from '@/lib/types'
+import { toast } from 'sonner'
 import { computeReminders, nextAppointment, upcomingAppointments, useStore } from '@/lib/store'
+import { buildAppointmentIcs, downloadIcs } from '@/lib/ics'
 import { formatClock, formatLong, formatMedium, formatMonthYear, formatTime, todayStr, parseDate } from '@/lib/dates'
 import { MonthGrid } from '@/components/MonthGrid'
 import { StatusBadge } from '@/components/shared'
@@ -152,13 +154,24 @@ export function Inicio({
             <div className="mt-3">
               <StatusBadge status={next.status} />
             </div>
-            <Button
-              onClick={() => onNavigate('citas')}
-              variant="outline"
-              className="touch-target mt-4 w-full text-lg font-bold"
-            >
-              Ver todas mis citas <ChevronRight className="ml-1 h-6 w-6" aria-hidden />
-            </Button>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <Button
+                onClick={() => {
+                  downloadIcs(`cita-${next.date}.ics`, buildAppointmentIcs(next))
+                  toast.success(
+                    'Archivo de calendario descargado. Ábralo en su teléfono y toque «Agregar» para activar las alarmas.',
+                    { duration: 8000 },
+                  )
+                }}
+                variant="secondary"
+                className="touch-target text-lg font-bold"
+              >
+                <CalendarPlus className="mr-2 h-6 w-6" aria-hidden /> Añadir a mi calendario
+              </Button>
+              <Button onClick={() => onNavigate('citas')} variant="outline" className="touch-target text-lg font-bold">
+                Ver todas mis citas <ChevronRight className="ml-1 h-6 w-6" aria-hidden />
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="rounded-2xl border-2 border-dashed border-border bg-card p-6 text-center">
