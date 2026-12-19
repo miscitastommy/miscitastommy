@@ -26,6 +26,11 @@ como sitio estático.
   Android o iPhone y tocar «Agregar», el calendario del dispositivo avisa aunque
   la página esté cerrada (citas: 1 día y 1 hora antes; medicamentos: alarma
   diaria en cada horario).
+- **Avisar a un familiar**: el botón «Avisar a un familiar» / «Compartir con un
+  familiar» abre la ventana nativa de compartir del teléfono para enviar el
+  mismo archivo de calendario por WhatsApp, correo o SMS; al abrirlo, la alarma
+  también suena en el dispositivo del familiar. Si el navegador no puede
+  compartir archivos, el archivo se descarga para enviarlo manualmente.
 - **Medicamentos**: lista organizativa (sin recomendaciones médicas).
 - **Familia**: botones de llamada (`tel:`) y WhatsApp (`wa.me`), y botón
   destacado **"NECESITO AYUDA"**.
